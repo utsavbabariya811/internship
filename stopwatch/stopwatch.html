@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Stopwatch App</title>
+  <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #060a12;
+      --surface:   #0d1421;
+      --card:      #111927;
+      --border:    rgba(0, 210, 255, 0.12);
+      --cyan:      #00d2ff;
+      --cyan-dim:  rgba(0, 210, 255, 0.15);
+      --green:     #00ff9d;
+      --green-dim: rgba(0, 255, 157, 0.12);
+      --red:       #ff4d6d;
+      --red-dim:   rgba(255, 77, 109, 0.12);
+      --yellow:    #ffd166;
+      --text:      #e8f4f8;
+      --muted:     #4a6a7a;
+      --font-mono: 'Share Tech Mono', monospace;
+      --font-ui:   'Outfit', sans-serif;
+      --font-head: 'Rajdhani', sans-serif;
+    }
+
+    html, body {
+      height: 100%;
+      font-family: var(--font-ui);
+      background: var(--bg);
+      color: var(--text);
+      overflow-x: hidden;
+    }
+
+    /* ── Grid background ── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(0,210,255,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,210,255,0.03) 1px, transparent 1px);
+      background-size: 48px 48px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── Glow orbs ── */
+    body::after {
+      content: '';
+      position: fixed;
+      width: 600px; height: 600px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(0,210,255,0.06) 0%, transparent 70%);
+      top: -200px; left: 50%;
+      transform: translateX(-50%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .app {
+      position: relative;
+      z-index: 1;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem 1rem;
+      gap: 2rem;
+    }
+
+    /* ── Header ── */
+    .header {
+      text-align: center;
+      animation: fadeDown 0.6s ease both;
+    }
+    .header h1 {
+      font-family: var(--font-head);
+      font-size: clamp(1.8rem, 5vw, 2.8rem);
+      font-weight: 700;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--text);
+    }
+    .header h1 span { color: var(--cyan); }
+    .header p {
+      margin-top: 0.3rem;
+      font-size: 0.78rem;
+      color: var(--muted);
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+    }
+
+    /* ── Main card ── */
+    .card {
+      width: 100%;
+      max-width: 480px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 2.5rem 2rem;
+      position: relative;
+      overflow: hidden;
+      animation: fadeUp 0.7s 0.1s ease both;
+      box-shadow:
+        0 0 0 1px rgba(0,210,255,0.05),
+        0 32px 64px rgba(0,0,0,0.6),
+        inset 0 1px 0 rgba(255,255,255,0.04);
+    }
+
+    /* Corner accents */
+    .card::before, .card::after {
+      content: '';
+      position: absolute;
+      width: 20px; height: 20px;
+      border-color: var(--cyan);
+      border-style: solid;
+      opacity: 0.4;
+    }
+    .card::before { top: 12px; left: 12px; border-width: 2px 0 0 2px; border-radius: 4px 0 0 0; }
+    .card::after  { bottom: 12px; right: 12px; border-width: 0 2px 2px 0; border-radius: 0 0 4px 0; }
+
+    /* ── Status bar ── */
+    .status-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 2rem;
+    }
+    .status-dot {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.72rem;
+      color: var(--muted);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+    .dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+      transition: background 0.3s, box-shadow 0.3s;
+    }
+    .dot.running {
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+      animation: pulse-dot 1s ease-in-out infinite;
+    }
+    .dot.paused { background: var(--yellow); box-shadow: 0 0 8px var(--yellow); }
+    @keyframes pulse-dot {
+      0%,100% { opacity: 1; } 50% { opacity: 0.4; }
+    }
+
+    .lap-count {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--muted);
+      letter-spacing: 0.1em;
+    }
+
+    /* ── Display ── */
+    .display {
+      text-align: center;
+      margin-bottom: 2rem;
+      position: relative;
+    }
+
+    .time-main {
+      font-family: var(--font-mono);
+      font-size: clamp(3.5rem, 14vw, 6rem);
+      font-weight: 400;
+      color: var(--text);
+      letter-spacing: 0.04em;
+      line-height: 1;
+      transition: color 0.3s;
+      text-shadow: 0 0 40px rgba(0,210,255,0.2);
+    }
+    .time-main.running { color: var(--cyan); text-shadow: 0 0 40px rgba(0,210,255,0.4); }
+    .time-main .ms {
+      font-size: 0.42em;
+      color: var(--muted);
+      vertical-align: baseline;
+    }
+    .time-main.running .ms { color: rgba(0,210,255,0.6); }
+
+    /* Scan line animation when running */
+    .scan-line {
+      position: absolute;
+      bottom: -8px; left: 10%; right: 10%;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    .display.running .scan-line {
+      opacity: 1;
+      animation: scan 2s linear infinite;
+    }
+    @keyframes scan {
+      0%   { transform: scaleX(0.3); opacity: 0; }
+      50%  { transform: scaleX(1);   opacity: 1; }
+      100% { transform: scaleX(0.3); opacity: 0; }
+    }
+
+    /* ── Buttons ── */
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 0.75rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .btn {
+      font-family: var(--font-head);
+      font-size: 1rem;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      padding: 0.85rem 0.5rem;
+      border: 1px solid transparent;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.2s, background 0.2s, border-color 0.2s;
+      position: relative;
+      overflow: hidden;
+    }
+    .btn:active { transform: scale(0.96); }
+
+    /* Ripple */
+    .btn::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: rgba(255,255,255,0.07);
+      opacity: 0;
+      transition: opacity 0.15s;
+    }
+    .btn:hover::after { opacity: 1; }
+
+    .btn-start {
+      background: linear-gradient(135deg, rgba(0,255,157,0.2), rgba(0,255,157,0.08));
+      border-color: rgba(0,255,157,0.3);
+      color: var(--green);
+    }
+    .btn-start:hover { box-shadow: 0 0 20px rgba(0,255,157,0.2); border-color: var(--green); }
+
+    .btn-pause {
+      background: linear-gradient(135deg, rgba(255,209,102,0.2), rgba(255,209,102,0.08));
+      border-color: rgba(255,209,102,0.3);
+      color: var(--yellow);
+    }
+    .btn-pause:hover { box-shadow: 0 0 20px rgba(255,209,102,0.2); border-color: var(--yellow); }
+
+    .btn-lap {
+      background: linear-gradient(135deg, rgba(0,210,255,0.2), rgba(0,210,255,0.08));
+      border-color: rgba(0,210,255,0.3);
+      color: var(--cyan);
+    }
+    .btn-lap:hover { box-shadow: 0 0 20px rgba(0,210,255,0.2); border-color: var(--cyan); }
+
+    .btn-reset {
+      background: linear-gradient(135deg, rgba(255,77,109,0.2), rgba(255,77,109,0.08));
+      border-color: rgba(255,77,109,0.3);
+      color: var(--red);
+      grid-column: 1 / -1;
+      padding: 0.7rem;
+    }
+    .btn-reset:hover { box-shadow: 0 0 20px rgba(255,77,109,0.2); border-color: var(--red); }
+
+    .btn:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+      pointer-events: none;
+    }
+
+    /* ── Lap list ── */
+    .laps-wrapper {
+      width: 100%;
+      max-width: 480px;
+      animation: fadeUp 0.7s 0.2s ease both;
+    }
+
+    .laps-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 0.25rem;
+      margin-bottom: 0.75rem;
+    }
+    .laps-header span {
+      font-size: 0.72rem;
+      color: var(--muted);
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+    }
+
+    .laps-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      max-height: 260px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .laps-list::-webkit-scrollbar { width: 4px; }
+    .laps-list::-webkit-scrollbar-track { background: transparent; }
+    .laps-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    .lap-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.65rem 1rem;
+      animation: slideIn 0.3s ease both;
+    }
+    .lap-item.best  { border-color: rgba(0,255,157,0.3); }
+    .lap-item.worst { border-color: rgba(255,77,109,0.25); }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(-8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .lap-num {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--muted);
+      width: 50px;
+    }
+
+    .lap-badge {
+      font-size: 0.65rem;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      padding: 0.15rem 0.5rem;
+      border-radius: 4px;
+      flex: 1;
+      margin: 0 0.5rem;
+    }
+    .lap-badge.best  { background: var(--green-dim); color: var(--green); }
+    .lap-badge.worst { background: var(--red-dim);   color: var(--red); }
+    .lap-badge.normal { color: transparent; }
+
+    .lap-time {
+      font-family: var(--font-mono);
+      font-size: 0.95rem;
+      color: var(--text);
+    }
+    .lap-item.best  .lap-time { color: var(--green); }
+    .lap-item.worst .lap-time { color: var(--red); }
+
+    .lap-delta {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--muted);
+      margin-left: 0.75rem;
+      width: 60px;
+      text-align: right;
+    }
+
+    .no-laps {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.82rem;
+      letter-spacing: 0.1em;
+      padding: 1.5rem;
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+    }
+
+    /* ── Animations ── */
+    @keyframes fadeUp   { from { opacity:0; transform:translateY(20px); } to { opacity:1; transform:translateY(0); } }
+    @keyframes fadeDown { from { opacity:0; transform:translateY(-20px);} to { opacity:1; transform:translateY(0); } }
+
+    /* ── Responsive ── */
+    @media (max-width: 480px) {
+      .card { padding: 2rem 1.25rem; }
+      .controls { gap: 0.5rem; }
+      .btn { font-size: 0.88rem; padding: 0.75rem 0.25rem; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- Header -->
+  <div class="header">
+    <h1>Stop<span>watch</span></h1>
+    <p>Precision Time Tracker</p>
+  </div>
+
+  <!-- Main Card -->
+  <div class="card">
+
+    <!-- Status Bar -->
+    <div class="status-bar">
+      <div class="status-dot">
+        <div class="dot" id="dot"></div>
+        <span id="statusText">Ready</span>
+      </div>
+      <div class="lap-count" id="lapCount">LAP — / —</div>
+    </div>
+
+    <!-- Display -->
+    <div class="display" id="display">
+      <div class="time-main" id="timeDisplay">
+        00:00<span class="ms">.00</span>
+      </div>
+      <div class="scan-line"></div>
+    </div>
+
+    <!-- Controls -->
+    <div class="controls">
+      <button class="btn btn-start" id="btnStart" onclick="startStop()">Start</button>
+      <button class="btn btn-pause" id="btnPause" onclick="pauseResume()" disabled>Pause</button>
+      <button class="btn btn-lap"   id="btnLap"   onclick="recordLap()"   disabled>Lap</button>
+      <button class="btn btn-reset" id="btnReset"  onclick="resetWatch()"  disabled>Reset</button>
+    </div>
+
+  </div>
+
+  <!-- Lap List -->
+  <div class="laps-wrapper">
+    <div class="laps-header">
+      <span>Lap Times</span>
+      <span id="lapSummary"></span>
+    </div>
+    <div id="lapsList">
+      <div class="no-laps">No laps recorded yet</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  /* ── State ── */
+  let startTime   = 0;
+  let elapsed     = 0;
+  let timerID     = null;
+  let running     = false;
+  let laps        = [];
+  let lapStart    = 0;
+
+  /* ── Elements ── */
+  const display    = document.getElementById('display');
+  const timeEl     = document.getElementById('timeDisplay');
+  const dot        = document.getElementById('dot');
+  const statusText = document.getElementById('statusText');
+  const lapCount   = document.getElementById('lapCount');
+  const lapSummary = document.getElementById('lapSummary');
+  const lapsList   = document.getElementById('lapsList');
+  const btnStart   = document.getElementById('btnStart');
+  const btnPause   = document.getElementById('btnPause');
+  const btnLap     = document.getElementById('btnLap');
+  const btnReset   = document.getElementById('btnReset');
+
+  /* ── Format time ── */
+  function fmt(ms) {
+    const m   = Math.floor(ms / 60000);
+    const s   = Math.floor((ms % 60000) / 1000);
+    const cs  = Math.floor((ms % 1000) / 10);
+    return {
+      main: `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`,
+      ms:   String(cs).padStart(2,'0')
+    };
+  }
+
+  function fmtFlat(ms) {
+    const t = fmt(ms);
+    return `${t.main}.${t.ms}`;
+  }
+
+  /* ── Tick ── */
+  function tick() {
+    elapsed = Date.now() - startTime;
+    const t = fmt(elapsed);
+    timeEl.innerHTML = `${t.main}<span class="ms">.${t.ms}</span>`;
+  }
+
+  /* ── Start ── */
+  function startStop() {
+    if (!running) {
+      startTime = Date.now() - elapsed;
+      lapStart  = lapStart || startTime;
+      timerID   = setInterval(tick, 10);
+      running   = true;
+
+      // UI
+      btnStart.textContent = 'Running';
+      btnStart.disabled    = true;
+      btnPause.disabled    = false;
+      btnLap.disabled      = false;
+      btnReset.disabled    = false;
+      dot.className        = 'dot running';
+      statusText.textContent = 'Running';
+      display.classList.add('running');
+      timeEl.classList.add('running');
+    }
+  }
+
+  /* ── Pause / Resume ── */
+  function pauseResume() {
+    if (running) {
+      // Pause
+      clearInterval(timerID);
+      timerID = null;
+      running = false;
+      btnPause.textContent   = 'Resume';
+      btnStart.disabled      = true;
+      dot.className          = 'dot paused';
+      statusText.textContent = 'Paused';
+      display.classList.remove('running');
+      timeEl.classList.remove('running');
+    } else {
+      // Resume
+      startTime = Date.now() - elapsed;
+      lapStart  = Date.now() - (elapsed - (lapStart ? elapsed - (Date.now() - lapStart) : 0));
+      timerID   = setInterval(tick, 10);
+      running   = true;
+      btnPause.textContent   = 'Pause';
+      dot.className          = 'dot running';
+      statusText.textContent = 'Running';
+      display.classList.add('running');
+      timeEl.classList.add('running');
+    }
+  }
+
+  /* ── Lap ── */
+  function recordLap() {
+    if (!running) return;
+    const now     = Date.now();
+    const lapTime = elapsed - (laps.length > 0 ? laps.reduce((a,l) => a + l.raw, 0) : 0);
+    laps.push({ raw: lapTime, total: elapsed });
+    lapStart = now;
+    renderLaps();
+  }
+
+  /* ── Reset ── */
+  function resetWatch() {
+    clearInterval(timerID);
+    timerID  = null;
+    running  = false;
+    elapsed  = 0;
+    lapStart = 0;
+    laps     = [];
+
+    timeEl.innerHTML = '00:00<span class="ms">.00</span>';
+    btnStart.textContent   = 'Start';
+    btnStart.disabled      = false;
+    btnPause.textContent   = 'Pause';
+    btnPause.disabled      = true;
+    btnLap.disabled        = true;
+    btnReset.disabled      = true;
+    dot.className          = 'dot';
+    statusText.textContent = 'Ready';
+    lapCount.textContent   = 'LAP — / —';
+    lapSummary.textContent = '';
+    display.classList.remove('running');
+    timeEl.classList.remove('running');
+    lapsList.innerHTML     = '<div class="no-laps">No laps recorded yet</div>';
+  }
+
+  /* ── Render laps ── */
+  function renderLaps() {
+    if (laps.length === 0) {
+      lapsList.innerHTML = '<div class="no-laps">No laps recorded yet</div>';
+      lapCount.textContent = 'LAP — / —';
+      lapSummary.textContent = '';
+      return;
+    }
+
+    const raws   = laps.map(l => l.raw);
+    const minRaw = Math.min(...raws);
+    const maxRaw = Math.max(...raws);
+    const avgRaw = raws.reduce((a,b) => a+b, 0) / raws.length;
+
+    lapCount.textContent = `LAP ${laps.length} / ${laps.length}`;
+    lapSummary.textContent = laps.length > 1
+      ? `AVG ${fmtFlat(Math.round(avgRaw))}`
+      : '';
+
+    lapsList.innerHTML = '';
+
+    // Show newest first
+    [...laps].reverse().forEach((lap, ri) => {
+      const i    = laps.length - 1 - ri; // original index
+      const num  = i + 1;
+      const isBest  = laps.length > 1 && lap.raw === minRaw;
+      const isWorst = laps.length > 1 && lap.raw === maxRaw;
+
+      const delta = i > 0
+        ? lap.raw - laps[i - 1].raw
+        : null;
+
+      const div = document.createElement('div');
+      div.className = `lap-item${isBest ? ' best' : isWorst ? ' worst' : ''}`;
+
+      const badgeText  = isBest ? 'Best' : isWorst ? 'Slowest' : '';
+      const badgeClass = isBest ? 'best' : isWorst ? 'worst' : 'normal';
+
+      const deltaStr = delta !== null
+        ? (delta >= 0 ? `+${fmtFlat(Math.abs(delta))}` : `-${fmtFlat(Math.abs(delta))}`)
+        : '';
+
+      div.innerHTML = `
+        <span class="lap-num">LAP ${String(num).padStart(2,'0')}</span>
+        <span class="lap-badge ${badgeClass}">${badgeText}</span>
+        <span class="lap-time">${fmtFlat(lap.raw)}</span>
+        <span class="lap-delta">${deltaStr}</span>
+      `;
+      lapsList.appendChild(div);
+    });
+  }
+</script>
+
+</body>
+</html>

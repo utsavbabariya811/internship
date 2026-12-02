@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Tic-Tac-Toe</title>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Lexend:wght@300;400;500;600&family=Share+Tech+Mono&display=swap" rel="stylesheet"/>
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0a0a0f;
+      --surface:   #12121a;
+      --card:      #16161f;
+      --x-color:   #ff6b6b;
+      --x-glow:    rgba(255, 107, 107, 0.4);
+      --o-color:   #4ecdc4;
+      --o-glow:    rgba(78, 205, 196, 0.4);
+      --accent:    #ffd93d;
+      --border:    rgba(255,255,255,0.07);
+      --text:      #f0f0f5;
+      --muted:     #555566;
+      --win-line:  rgba(255, 217, 61, 0.9);
+      --font-head: 'Bebas Neue', cursive;
+      --font-body: 'Lexend', sans-serif;
+      --font-mono: 'Share Tech Mono', monospace;
+    }
+
+    html, body { height: 100%; overflow-x: hidden; }
+
+    body {
+      font-family: var(--font-body);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem 1rem;
+      position: relative;
+    }
+
+    /* Noise texture overlay */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.6;
+    }
+
+    /* Background blobs */
+    .blob {
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(80px);
+      pointer-events: none;
+      z-index: 0;
+    }
+    .blob-x { width: 350px; height: 350px; background: rgba(255,107,107,0.07); top: -80px; left: -80px; }
+    .blob-o { width: 350px; height: 350px; background: rgba(78,205,196,0.07); bottom: -80px; right: -80px; }
+
+    .wrapper {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1.25rem;
+      width: 100%;
+      max-width: 420px;
+    }
+
+    /* ── Header ── */
+    .header {
+      text-align: center;
+      animation: fadeDown 0.5s ease both;
+    }
+    .header h1 {
+      font-family: var(--font-head);
+      font-size: clamp(2.8rem, 10vw, 4rem);
+      letter-spacing: 0.08em;
+      line-height: 1;
+      background: linear-gradient(135deg, var(--x-color), var(--accent), var(--o-color));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .header p {
+      font-size: 0.72rem;
+      color: var(--muted);
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      margin-top: 0.2rem;
+      font-family: var(--font-mono);
+    }
+
+    /* ── Mode Selector ── */
+    .mode-selector {
+      display: flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 4px;
+      gap: 4px;
+      animation: fadeUp 0.5s 0.1s ease both;
+      width: 100%;
+    }
+    .mode-btn {
+      flex: 1;
+      font-family: var(--font-body);
+      font-size: 0.8rem;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+      padding: 0.5rem 0.75rem;
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+    }
+    .mode-btn.active {
+      background: var(--card);
+      color: var(--text);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    }
+
+    /* ── Score Board ── */
+    .scoreboard {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 0.75rem;
+      width: 100%;
+      animation: fadeUp 0.5s 0.15s ease both;
+    }
+
+    .score-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 0.9rem 0.75rem;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.3s;
+    }
+    .score-card.active-turn { border-color: rgba(255,255,255,0.2); }
+    .score-card.active-turn::after {
+      content: '';
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      height: 2px;
+    }
+    .score-card.x-turn.active-turn::after { background: var(--x-color); box-shadow: 0 0 8px var(--x-color); }
+    .score-card.o-turn.active-turn::after { background: var(--o-color); box-shadow: 0 0 8px var(--o-color); }
+
+    .score-label {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      color: var(--muted);
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+    }
+    .score-symbol {
+      font-family: var(--font-head);
+      font-size: 1.8rem;
+      line-height: 1;
+      margin: 0.1rem 0;
+    }
+    .score-card.x-card .score-symbol { color: var(--x-color); text-shadow: 0 0 12px var(--x-glow); }
+    .score-card.o-card .score-symbol { color: var(--o-color); text-shadow: 0 0 12px var(--o-glow); }
+
+    .score-value {
+      font-family: var(--font-head);
+      font-size: 1.6rem;
+      line-height: 1;
+    }
+    .score-card.x-card .score-value { color: var(--x-color); }
+    .score-card.o-card .score-value { color: var(--o-color); }
+
+    .score-vs {
+      text-align: center;
+    }
+    .score-vs span {
+      font-family: var(--font-head);
+      font-size: 1.2rem;
+      color: var(--muted);
+      letter-spacing: 0.1em;
+    }
+    .draws-count {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      color: var(--muted);
+      display: block;
+      margin-top: 0.2rem;
+      letter-spacing: 0.1em;
+    }
+
+    /* ── Status Banner ── */
+    .status-banner {
+      width: 100%;
+      text-align: center;
+      padding: 0.65rem 1rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: var(--text);
+      letter-spacing: 0.06em;
+      transition: background 0.3s, border-color 0.3s;
+      animation: fadeUp 0.5s 0.2s ease both;
+      min-height: 42px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .status-banner.win-x { border-color: var(--x-color); color: var(--x-color); background: rgba(255,107,107,0.06); }
+    .status-banner.win-o { border-color: var(--o-color); color: var(--o-color); background: rgba(78,205,196,0.06); }
+    .status-banner.draw  { border-color: var(--accent); color: var(--accent); background: rgba(255,217,61,0.06); }
+
+    /* ── Board ── */
+    .board-wrap {
+      width: 100%;
+      position: relative;
+      animation: fadeUp 0.5s 0.25s ease both;
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      width: 100%;
+    }
+
+    .cell {
+      aspect-ratio: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+      transition: background 0.2s, border-color 0.2s, transform 0.15s;
+    }
+    .cell:hover:not(.taken) {
+      background: #1a1a25;
+      border-color: rgba(255,255,255,0.12);
+      transform: scale(1.02);
+    }
+    .cell.taken { cursor: default; }
+
+    /* Preview symbol on hover */
+    .cell:not(.taken):hover .preview {
+      opacity: 0.2;
+    }
+    .preview {
+      position: absolute;
+      font-family: var(--font-head);
+      font-size: clamp(2.5rem, 10vw, 4rem);
+      opacity: 0;
+      transition: opacity 0.15s;
+      pointer-events: none;
+    }
+    .preview.x { color: var(--x-color); }
+    .preview.o { color: var(--o-color); }
+
+    /* Actual symbol */
+    .cell-symbol {
+      font-family: var(--font-head);
+      font-size: clamp(2.5rem, 10vw, 4rem);
+      line-height: 1;
+      opacity: 0;
+      transform: scale(0.4) rotate(-10deg);
+      transition: opacity 0.25s, transform 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+      position: relative;
+      z-index: 1;
+    }
+    .cell-symbol.show {
+      opacity: 1;
+      transform: scale(1) rotate(0deg);
+    }
+    .cell-symbol.x { color: var(--x-color); text-shadow: 0 0 20px var(--x-glow); }
+    .cell-symbol.o { color: var(--o-color); text-shadow: 0 0 20px var(--o-glow); }
+
+    /* Winning cells */
+    .cell.winner {
+      background: rgba(255,217,61,0.06);
+      border-color: rgba(255,217,61,0.4);
+      animation: winPulse 0.6s ease both;
+    }
+    @keyframes winPulse {
+      0%   { transform: scale(1); }
+      50%  { transform: scale(1.06); }
+      100% { transform: scale(1); }
+    }
+
+    /* ── Controls ── */
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.75rem;
+      width: 100%;
+      animation: fadeUp 0.5s 0.3s ease both;
+    }
+
+    .btn {
+      font-family: var(--font-body);
+      font-weight: 600;
+      font-size: 0.85rem;
+      letter-spacing: 0.05em;
+      padding: 0.75rem 1rem;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.2s, background 0.2s, border-color 0.2s;
+      background: var(--surface);
+      color: var(--text);
+    }
+    .btn:hover {
+      transform: translateY(-2px);
+      background: #1a1a25;
+      border-color: rgba(255,255,255,0.15);
+    }
+    .btn:active { transform: scale(0.97); }
+
+    .btn-new {
+      background: linear-gradient(135deg, rgba(255,107,107,0.15), rgba(78,205,196,0.1));
+      border-color: rgba(255,255,255,0.12);
+      color: var(--text);
+    }
+    .btn-new:hover { box-shadow: 0 4px 20px rgba(255,107,107,0.15); }
+
+    .btn-reset {
+      color: var(--muted);
+    }
+    .btn-reset:hover { color: var(--text); box-shadow: 0 4px 16px rgba(0,0,0,0.3); }
+
+    /* ── Animations ── */
+    @keyframes fadeUp   { from { opacity:0; transform:translateY(16px); } to { opacity:1; transform:translateY(0); } }
+    @keyframes fadeDown { from { opacity:0; transform:translateY(-16px);} to { opacity:1; transform:translateY(0); } }
+
+    /* ── AI thinking indicator ── */
+    .thinking {
+      display: none;
+      align-items: center;
+      gap: 0.4rem;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--o-color);
+      letter-spacing: 0.1em;
+    }
+    .thinking.show { display: flex; }
+    .thinking-dot {
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      background: var(--o-color);
+      animation: blink 1.2s ease-in-out infinite;
+    }
+    .thinking-dot:nth-child(2) { animation-delay: 0.2s; }
+    .thinking-dot:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes blink { 0%,100%{opacity:0.2} 50%{opacity:1} }
+
+    /* ── Responsive ── */
+    @media (max-width: 400px) {
+      .board { gap: 6px; }
+      .cell  { border-radius: 12px; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="blob blob-x"></div>
+<div class="blob blob-o"></div>
+
+<div class="wrapper">
+
+  <!-- Header -->
+  <div class="header">
+    <h1>Tic-Tac-Toe</h1>
+    <p>HTML · CSS · JavaScript</p>
+  </div>
+
+  <!-- Mode Selector -->
+  <div class="mode-selector">
+    <button class="mode-btn active" id="modeTwo" onclick="setMode('two')">👥 Two Players</button>
+    <button class="mode-btn" id="modeAI"  onclick="setMode('ai')">🤖 vs AI (Easy)</button>
+    <button class="mode-btn" id="modeHard" onclick="setMode('hard')">🧠 vs AI (Hard)</button>
+  </div>
+
+  <!-- Scoreboard -->
+  <div class="scoreboard">
+    <div class="score-card x-card active-turn x-turn" id="scoreX">
+      <div class="score-label">Player X</div>
+      <div class="score-symbol">X</div>
+      <div class="score-value" id="xScore">0</div>
+    </div>
+    <div class="score-vs">
+      <span>VS</span>
+      <span class="draws-count" id="drawCount">0 draws</span>
+    </div>
+    <div class="score-card o-card" id="scoreO">
+      <div class="score-label" id="oLabel">Player O</div>
+      <div class="score-symbol">O</div>
+      <div class="score-value" id="oScore">0</div>
+    </div>
+  </div>
+
+  <!-- Status -->
+  <div class="status-banner" id="status">
+    <span id="statusText">X goes first — Good luck!</span>
+    <div class="thinking" id="thinking">
+      <div class="thinking-dot"></div>
+      <div class="thinking-dot"></div>
+      <div class="thinking-dot"></div>
+      <span style="margin-left:4px;">AI thinking</span>
+    </div>
+  </div>
+
+  <!-- Board -->
+  <div class="board-wrap">
+    <div class="board" id="board"></div>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls">
+    <button class="btn btn-new"   onclick="newGame()">▶ New Game</button>
+    <button class="btn btn-reset" onclick="resetAll()">↺ Reset Scores</button>
+  </div>
+
+</div>
+
+<script>
+  /* ── State ── */
+  let board       = Array(9).fill(null);
+  let current     = 'X';
+  let gameOver    = false;
+  let mode        = 'two';   // 'two' | 'ai' | 'hard'
+  let scores      = { X: 0, O: 0, D: 0 };
+  let aiLock      = false;
+
+  const WIN_LINES = [
+    [0,1,2],[3,4,5],[6,7,8],
+    [0,3,6],[1,4,7],[2,5,8],
+    [0,4,8],[2,4,6]
+  ];
+
+  /* ── Init ── */
+  function init() {
+    const boardEl = document.getElementById('board');
+    boardEl.innerHTML = '';
+    board.forEach((_, i) => {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.dataset.i = i;
+
+      // Preview ghost
+      const preview = document.createElement('span');
+      preview.className = 'preview x';
+      preview.textContent = 'X';
+      cell.appendChild(preview);
+
+      // Actual symbol
+      const sym = document.createElement('span');
+      sym.className = 'cell-symbol';
+      cell.appendChild(sym);
+
+      cell.addEventListener('click', () => handleClick(i));
+      boardEl.appendChild(cell);
+    });
+    updatePreviewClass();
+  }
+
+  /* ── Mode ── */
+  function setMode(m) {
+    mode = m;
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById(m === 'two' ? 'modeTwo' : m === 'ai' ? 'modeAI' : 'modeHard').classList.add('active');
+    document.getElementById('oLabel').textContent = m === 'two' ? 'Player O' : 'AI';
+    resetAll();
+  }
+
+  /* ── Click handler ── */
+  function handleClick(i) {
+    if (gameOver || board[i] || aiLock) return;
+    place(i, current);
+    if (gameOver) return;
+
+    if (mode !== 'two' && current === 'O') {
+      aiLock = true;
+      showThinking(true);
+      setTimeout(() => {
+        const move = mode === 'hard' ? bestMove() : randomMove();
+        if (move !== -1) place(move, 'O');
+        showThinking(false);
+        aiLock = false;
+      }, 450);
+    }
+  }
+
+  /* ── Place a marker ── */
+  function place(i, player) {
+    board[i] = player;
+    const cell = getCell(i);
+    cell.classList.add('taken');
+
+    const sym = cell.querySelector('.cell-symbol');
+    sym.textContent = player;
+    sym.className   = `cell-symbol ${player.toLowerCase()}`;
+    requestAnimationFrame(() => sym.classList.add('show'));
+
+    const win = checkWin(board);
+    if (win) {
+      highlightWin(win);
+      scores[player]++;
+      updateScores();
+      setStatus(`🎉 ${playerName(player)} wins!`, `win-${player.toLowerCase()}`);
+      updateTurnUI(null);
+      gameOver = true;
+    } else if (board.every(Boolean)) {
+      scores.D++;
+      updateScores();
+      setStatus("🤝 It's a draw!", 'draw');
+      updateTurnUI(null);
+      gameOver = true;
+    } else {
+      current = player === 'X' ? 'O' : 'X';
+      updateTurnUI(current);
+      updatePreviewClass();
+
+      if (mode !== 'two' && current === 'O') {
+        setStatus('🤖 AI is thinking…', '');
+      } else {
+        setStatus(`${current} — your turn`, '');
+      }
+    }
+  }
+
+  /* ── Win check ── */
+  function checkWin(b) {
+    for (const line of WIN_LINES) {
+      const [a,c,d] = line;
+      if (b[a] && b[a] === b[c] && b[a] === b[d]) return line;
+    }
+    return null;
+  }
+
+  function highlightWin(line) {
+    line.forEach(i => getCell(i).classList.add('winner'));
+  }
+
+  /* ── AI: Random (Easy) ── */
+  function randomMove() {
+    const empties = board.map((v,i) => v ? -1 : i).filter(i => i !== -1);
+    if (!empties.length) return -1;
+    return empties[Math.floor(Math.random() * empties.length)];
+  }
+
+  /* ── AI: Minimax (Hard) ── */
+  function bestMove() {
+    let best = -Infinity, move = -1;
+    board.forEach((val, i) => {
+      if (val) return;
+      board[i] = 'O';
+      const score = minimax(board, 0, false);
+      board[i] = null;
+      if (score > best) { best = score; move = i; }
+    });
+    return move;
+  }
+
+  function minimax(b, depth, isMax) {
+    const win = checkWin(b);
+    if (win) return isMax ? -10 + depth : 10 - depth;
+    if (b.every(Boolean)) return 0;
+
+    if (isMax) {
+      let best = -Infinity;
+      b.forEach((v,i) => {
+        if (v) return;
+        b[i] = 'O';
+        best = Math.max(best, minimax(b, depth+1, false));
+        b[i] = null;
+      });
+      return best;
+    } else {
+      let best = Infinity;
+      b.forEach((v,i) => {
+        if (v) return;
+        b[i] = 'X';
+        best = Math.min(best, minimax(b, depth+1, true));
+        b[i] = null;
+      });
+      return best;
+    }
+  }
+
+  /* ── New game (keep scores) ── */
+  function newGame() {
+    board    = Array(9).fill(null);
+    current  = 'X';
+    gameOver = false;
+    aiLock   = false;
+    showThinking(false);
+    init();
+    setStatus('X goes first — Good luck!', '');
+    updateTurnUI('X');
+  }
+
+  /* ── Reset all ── */
+  function resetAll() {
+    scores = { X: 0, O: 0, D: 0 };
+    updateScores();
+    newGame();
+  }
+
+  /* ── UI helpers ── */
+  function getCell(i) {
+    return document.querySelector(`.cell[data-i="${i}"]`);
+  }
+
+  function setStatus(msg, cls) {
+    const el = document.getElementById('status');
+    const tx = document.getElementById('statusText');
+    el.className = `status-banner${cls ? ' ' + cls : ''}`;
+    tx.textContent = msg;
+  }
+
+  function updateTurnUI(player) {
+    const sx = document.getElementById('scoreX');
+    const so = document.getElementById('scoreO');
+    sx.className = `score-card x-card${player === 'X' ? ' active-turn x-turn' : ''}`;
+    so.className = `score-card o-card${player === 'O' ? ' active-turn o-turn' : ''}`;
+  }
+
+  function updatePreviewClass() {
+    document.querySelectorAll('.preview').forEach(p => {
+      p.className = `preview ${current.toLowerCase()}`;
+      p.textContent = current;
+    });
+  }
+
+  function updateScores() {
+    document.getElementById('xScore').textContent = scores.X;
+    document.getElementById('oScore').textContent = scores.O;
+    document.getElementById('drawCount').textContent = `${scores.D} draw${scores.D !== 1 ? 's' : ''}`;
+  }
+
+  function playerName(p) {
+    if (p === 'O' && mode !== 'two') return 'AI';
+    return `Player ${p}`;
+  }
+
+  function showThinking(show) {
+    document.getElementById('thinking').className = `thinking${show ? ' show' : ''}`;
+    document.getElementById('statusText').style.display = show ? 'none' : '';
+  }
+
+  /* ── Boot ── */
+  init();
+</script>
+
+</body>
+</html>
